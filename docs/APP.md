@@ -322,6 +322,8 @@ To try another arrangement, choose **Reuse inputs** and change the description. 
 
 The player at the bottom plays the current song: play and pause, previous and next song, back 10 seconds, from the start, and like or dislike. While a song is being generated, the page shows how many seconds are ready to play.
 
+**Tone**, the button with the three faders in the player, sets bass, mid and treble, compression and reverb for everything you hear: the library, Spin and Radio, which have the same button. Move a fader while the music plays; a double click puts it back. The switch turns the tone off and on to compare, and **Reset** takes it away. The browser keeps it. Downloads and videos have the original sound, and [the editor](#the-editor) has the tones of its tracks instead.
+
 In **Current song**:
 
 | Control | What it does |

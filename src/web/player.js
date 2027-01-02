@@ -28,7 +28,7 @@ class BufferedOutput {
     this.finished = false;
     this.port = {postMessage: (data) => this.receive(data), onmessage: null};
   }
-  connect() {}  // Each scheduled source connects to the volume control directly.
+  connect() {}  // Each scheduled source connects to the output directly.
 
   receive(data) {
     if (data.kind === "chunk") {
@@ -146,9 +146,11 @@ export function playThroughSilentSwitch(browser = globalThis.navigator) {
 playThroughSilentSwitch();
 
 export class AudioPlayer {
-  constructor(canvas, onPosition) {
+  /** `tone` makes what the sound goes through before the volume: an input and an output. */
+  constructor(canvas, onPosition, tone = null) {
     this.canvas = canvas;
     this.onPosition = onPosition;
+    this.makeTone = tone;
     this.data = [];
     this.peaks = [];
     this.position = 0;
@@ -172,6 +174,9 @@ export class AudioPlayer {
   }
   async setupOutput() {
     this.output = this.context.createGain();
+    this.tone = this.makeTone?.(this.context) ?? null;
+    this.tone?.output.connect(this.output);
+    const into = this.tone?.input ?? this.output;
     if (this.context.audioWorklet) {
       try {
         await this.context.audioWorklet.addModule("/worklet.js");
@@ -180,9 +185,9 @@ export class AudioPlayer {
         console.warn("Could not start AudioWorklet, using buffered playback", error);
       }
     }
-    this.node ??= new BufferedOutput(this.context, this.output);
+    this.node ??= new BufferedOutput(this.context, into);
     this.output.gain.value = this.playbackGain * this.volume;
-    this.node.connect(this.output);
+    this.node.connect(into);
     this.output.connect(this.context.destination);
     this.node.port.onmessage = ({data}) => {
       this.state = data.state;
@@ -235,6 +240,8 @@ export class AudioPlayer {
       if (this.pending === intent) this.pending = null;
     }
   }
+  /** What the song comes out of, before its tone and the volume. */
+  get source() { return this.node instanceof BufferedOutput ? this.node.output : this.node; }
   /** The spectrum of what is playing now, before the volume, for pictures that move with it. */
   spectrum() {
     if (!this.requested || !this.output) return null;
@@ -244,7 +251,7 @@ export class AudioPlayer {
       this.analyser.smoothingTimeConstant = 0;
       this.analyser.minDecibels = -85;
       this.analyser.maxDecibels = -15;
-      (this.node instanceof BufferedOutput ? this.output : this.node).connect(this.analyser);
+      this.source.connect(this.analyser);
       this.bins = new Uint8Array(this.analyser.frequencyBinCount);
     }
     this.analyser.getByteFrequencyData(this.bins);
@@ -259,13 +266,13 @@ export class AudioPlayer {
     for (let i = from; i < to; i++) sum += bins[i];
     return Math.round(100 * sum / (to - from) / 255) / 100;
   }
-  /** How loud both sides are now, in decibels below full scale, for needles. */
+  /** How loud both sides are now with their tone, in decibels below full scale, for needles. */
   levels() {
     if (!this.requested || !this.output) return null;
     if (!this.sides) {
       const split = this.context.createChannelSplitter(2);
       this.sides = [0, 1].map((side) => { const meter = this.context.createAnalyser(); meter.fftSize = 2048; split.connect(meter, side); return meter; });
-      (this.node instanceof BufferedOutput ? this.output : this.node).connect(split);
+      (this.tone?.output ?? this.source).connect(split);
       this.wave = new Float32Array(2048);
     }
     return this.sides.map((meter) => { meter.getFloatTimeDomainData(this.wave); let sum = 1e-9; for (const value of this.wave) sum += value * value; return 10 * Math.log10(sum / this.wave.length); });

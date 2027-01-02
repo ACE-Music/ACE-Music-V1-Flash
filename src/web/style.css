@@ -685,8 +685,8 @@ html:not(.reduce-motion) .playbar[data-playing=true]::before { opacity:1 }
 #seek::-webkit-slider-thumb { -webkit-appearance:none; width:3px; height:30px; border-radius:2px; background:var(--text) }
 #seek::-moz-range-track { height:100%; background:transparent }
 #seek::-moz-range-thumb { width:3px; height:30px; border:0; border-radius:2px; background:var(--text) }
-.bar-tools { display:flex; align-items:center; justify-content:flex-end; gap:14px }
-.bar-tools .rate { width:32px; height:32px; background:transparent; color:var(--text) }
+.bar-tools { display:flex; align-items:center; justify-content:flex-end; gap:10px }
+.bar-tools .rate { flex:none; width:32px; height:32px; background:transparent; color:var(--text) }
 .bar-tools .rate:not(:disabled):hover { background:var(--raised) }
 .bar-tools .rate[aria-pressed=true] { background:var(--text); color:#000 }
 #volume-control { position:relative; display:flex }
@@ -703,6 +703,24 @@ html:not(.reduce-motion) .playbar[data-playing=true]::before { opacity:1 }
 #volume-mute:not([aria-pressed=true]):hover { background:var(--hover) }
 #volume { width:118px; height:28px; margin:0; cursor:pointer; accent-color:var(--text) }
 #volume-value { min-width:40px; font-size:12px; color:var(--text); text-align:end }
+
+/* The tone of everything that plays: a small panel at its button in the player, in Spin and in Radio. */
+#tone { position:fixed; inset:auto; z-index:60; width:max-content; margin:0; padding:14px 10px 12px; border:1px solid var(--line); border-radius:var(--r-card); background:var(--raised); color:var(--text); box-shadow:0 6px 24px rgb(0 0 0 / .45) }
+.tone-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 8px 12px }
+.tone-head .switch { color:var(--text); font-weight:600 }
+.tone-strips { display:flex }
+.tone-strip { flex:1 0 auto; display:grid; justify-items:center; gap:8px; min-width:58px; padding:0 4px; font-size:11px; white-space:nowrap; transition:opacity .15s }
+.tone-strip output { color:var(--dim); font-variant-numeric:tabular-nums }
+.tone-strip:nth-child(4) { margin-inline-start:12px }
+#tone[data-on=false] .tone-strip { opacity:.4 }
+.tone-fader { --rail:linear-gradient(#4a4a4a,#4a4a4a) center/3px 100% no-repeat; width:26px; height:128px; margin:0; appearance:none; -webkit-appearance:none; writing-mode:vertical-lr; direction:rtl; background:var(--rail); cursor:pointer }
+.tone-strip.middle .tone-fader { background:var(--rail),linear-gradient(#4a4a4a,#4a4a4a) center/17px 1px no-repeat }
+.tone-fader::-webkit-slider-runnable-track { width:26px; height:100% }
+.tone-fader::-webkit-slider-thumb { appearance:none; -webkit-appearance:none; width:22px; height:12px; margin:0 2px; border-radius:4px; background:linear-gradient(transparent calc(50% - 1px),#000 calc(50% - 1px),#000 calc(50% + 1px),transparent calc(50% + 1px)) var(--text) }
+.tone-fader::-moz-range-track { width:26px; height:100%; background:none }
+.tone-fader::-moz-range-thumb { width:22px; height:12px; border:0; border-radius:4px; background:linear-gradient(transparent calc(50% - 1px),#000 calc(50% - 1px),#000 calc(50% + 1px),transparent calc(50% + 1px)) var(--text) }
+@media (max-width:400px) { .tone-strip { min-width:50px; padding:0 2px } }
+.tone-fader:focus-visible { outline:2px solid var(--signal); outline-offset:3px; border-radius:6px }
 
 /* Very wide screens: the three panels stop growing and sit in the middle. */
 @media (min-width:2200px) {
@@ -737,8 +755,8 @@ html:not(.reduce-motion) .playbar[data-playing=true]::before { opacity:1 }
   .bar-centre { display:contents }
   .bar-buttons { gap:8px }
   .bar-progress { grid-column:1/-1 }
-  .bar-tools { grid-row:1; grid-column:3 }
-  .bar-tools > .rate { display:none }
+  .bar-tools { grid-row:1; grid-column:3; gap:4px }
+  .bar-tools > .rate:not(#bar-tone) { display:none }
   #volume-panel { inset-inline-start:auto; inset-inline-end:0 }
   #bar-cover { width:46px; height:46px; border-radius:10px }
   .track { height:24px }
@@ -1522,11 +1540,12 @@ html:lang(de) .spin-disc-button b + span { white-space:normal; overflow-wrap:any
 :is(#spin-next,#next)[data-ahead=ready]::after { content:""; position:absolute; bottom:5px; left:50%; width:5px; height:5px; margin-left:-2.5px; border-radius:50%; background:currentColor; pointer-events:none }
 .spin-buttons { display:flex; justify-content:space-between; align-items:center }
 .spin-buttons button { position:relative; width:48px; height:48px; padding:0; display:grid; place-items:center; background:none }
+@media (max-width:400px) { .spin-buttons button { width:42px } }
 #spin .spin-buttons #spin-play { width:62px; height:62px; background:#fff; color:#000 }
 #spin #spin-play svg { width:24px; height:24px }
 #spin-play[aria-pressed=true] .i-play,#spin-play[aria-pressed=false] .i-pause { display:none }
 [dir=rtl] #spin-back svg,[dir=rtl] #spin-next svg { transform:scaleX(-1) }
-#spin-sleep-open[aria-pressed=true] svg .line { fill:currentColor }
+#spin-sleep-open[aria-pressed=true] svg .line,#spin-tone[aria-pressed=true] svg circle { fill:currentColor }
 #spin-left { position:absolute; bottom:2px; inset-inline-end:2px; font-size:11px }
 /* Only the picture and the music: the controls come for a moment when the pointer moves. */
 #spin :is(.spin-top,.spin-table,.spin-now,#spin-add,#spin-history) { transition:opacity .5s,visibility .5s }

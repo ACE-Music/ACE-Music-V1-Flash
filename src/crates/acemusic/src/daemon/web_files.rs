@@ -143,6 +143,8 @@ const WEB: &[(&str, &[u8])] = web![
     "style-guide.js"
     "style.css"
     "timed-lyrics.js"
+    "tone-panel.js"
+    "tone.js"
     "v1.1.webp"
     "v1.webp"
     "video-models.js"

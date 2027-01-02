@@ -28,6 +28,7 @@ import {EncoderSetup, missing as encoderMissing} from "/encoder.js";
 import {clock, size} from "/numbers.js";
 import {ask, refusal, send} from "/request.js";
 import {setupVolume} from "/volume.js";
+import {PageTone} from "/tone-panel.js";
 import {directInputs, planFields, planOnly, readGenerationInputFile, saveGenerationInputs, saveText, versionInputs} from "/input-files.js";
 import {deleteSelected, noteRendered, refreshBulkLabels, rendered, resetRendered, setupSelection, syncSelectionUI} from "/selection.js";
 import {launchCard, launchChoices, launchMode, launchPlan, setupLaunch, showAudioEngines, showLaunch, showServiceLog} from "/launch-settings.js";
@@ -492,7 +493,9 @@ const timedLyrics = new TimedLyrics({api, fail:(e)=>error(e.message), seek:(at)=
   hear:(at)=>{ playUntil=0; player.seek(at); return player.setPlaying(true); }, pause:()=>player.pause(),
   save:(text,song)=>saveText(text,song.song?.title||song.id,"lrc","text/plain"),
   setup:DESKTOP?()=>location.assign("/__desktop/setup?task=studio"):null});
-const player = new AudioPlayer($("waveform"), showAudio);
+const tone = new PageTone();
+const player = new AudioPlayer($("waveform"), showAudio, (context) => tone.way(context));
+for (const id of ["bar-tone", "spin-tone", "radio-tone"]) tone.button($(id));
 const compareClip = { node: null, context: null };
 function stopCompareClip() {
   try { compareClip.node?.stop(); } catch { /* already stopped */ }
@@ -504,6 +507,8 @@ function playCompareClip(samples) {
   compareClip.context ??= playbackContext();
   if (!compareClip.gain) {
     compareClip.gain = compareClip.context.createGain();
+    compareClip.tone = tone.way(compareClip.context);
+    compareClip.tone.output.connect(compareClip.gain);
     compareClip.gain.connect(compareClip.context.destination);
   }
   // The song player already multiplies the listener level by the service gain.
@@ -515,7 +520,7 @@ function playCompareClip(samples) {
   const node = compareClip.context.createBufferSource();
   node.buffer = buffer;
   node.loop = compareAudition.loop;
-  node.connect(compareClip.gain);
+  node.connect(compareClip.tone.input);
   node.start();
   compareClip.node = node;
 }

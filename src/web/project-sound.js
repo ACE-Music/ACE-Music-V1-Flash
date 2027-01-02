@@ -3,6 +3,7 @@
 // memory than a minute, and a change made while it plays is heard in a quarter of a second.
 import {insideOf, isCompound} from "/project-compound.js";
 import {RATE, bringsSound, endOf, heard, lengthOf, onTrack, partOf, soundOf as heardIn, sourceAt, valueAt} from "/project-edit.js";
+import {room, setShapers, shapers} from "/tone.js";
 
 const BLOCK = RATE / 4;          // the stretch mixed at a time
 const AHEAD = 1.2, HIDDEN = 3;   // seconds prepared ahead; a page in the background is woken less often
@@ -267,28 +268,25 @@ export class Sounds {
 /** The way of a track's sound to the speakers. Parts a track does not use are not made. */
 function strip(context, out) {
   const input = new GainNode(context), gain = new GainNode(context), pan = new StereoPannerNode(context), meter = new AnalyserNode(context, {fftSize: 1024});
-  let parts = "", nodes = [];
+  let parts = "", nodes = [], send = null;
   pan.connect(gain); gain.connect(out.dry); gain.connect(meter);
   return {input, meter, set(track, on, now) {
-    const eq = track.eq || [0, 0, 0], squeeze = track.squeeze || 0, space = track.space || 0;
-    const wanted = `${eq.some(Boolean)}${squeeze > 0}${space > 0}`;
+    const tone = {eq: track.eq || [0, 0, 0], squeeze: track.squeeze || 0}, space = track.space || 0;
+    const wanted = `${tone.eq.some(Boolean)}${tone.squeeze > 0}${space > 0}`;
     if (wanted !== parts) {
       parts = wanted;
-      input.disconnect(); nodes.forEach((node) => node.disconnect());
-      nodes = [];
-      if (eq.some(Boolean)) nodes.push(new BiquadFilterNode(context, {type: "lowshelf", frequency: 180}), new BiquadFilterNode(context, {type: "peaking", frequency: 1400, Q: 0.7}), new BiquadFilterNode(context, {type: "highshelf", frequency: 6500}));
-      if (squeeze > 0) nodes.push(new DynamicsCompressorNode(context, {attack: 0.008, release: 0.18, knee: 12}), new GainNode(context));
+      input.disconnect(); nodes.forEach((node) => node.disconnect()); send?.disconnect();
+      nodes = shapers(context, tone);
+      send = space > 0 ? new GainNode(context) : null;
       [input, ...nodes, pan].reduce((from, to) => (from.connect(to), to));
-      if (space > 0) { const send = new GainNode(context); gain.connect(send); send.connect(out.space()); nodes.push(send); }
+      if (send) { gain.connect(send); send.connect(out.space()); }
     }
-    let i = 0;
     const slide = (param, value) => { if (now === null) param.value = value; else param.setTargetAtTime(value, now, 0.012); };
-    if (eq.some(Boolean)) eq.forEach((value) => slide(nodes[i++].gain, value));
-    if (squeeze > 0) { const node = nodes[i++]; slide(node.threshold, -36 * squeeze); slide(node.ratio, 1 + 5 * squeeze); i++; }
-    if (space > 0) slide(nodes[i++].gain, space);
+    setShapers(nodes, tone, slide);
+    if (send) slide(send.gain, space);
     slide(pan.pan, track.pan || 0);
     slide(gain.gain, on ? track.volume ?? 1 : 0);
-  }, close() { [input, gain, pan, meter, ...nodes].forEach((node) => node.disconnect()); }};
+  }, close() { [input, gain, pan, meter, ...nodes, ...send ? [send] : []].forEach((node) => node.disconnect()); }};
 }
 
 /** The desk: a strip for each sound track, a room they share, and the volume of all of it. */
@@ -301,13 +299,9 @@ export class Desk {
   }
 
   makeRoom() {
-    const {context} = this, length = Math.round(context.sampleRate * 1.8), buffer = new AudioBuffer({length, numberOfChannels: 2, sampleRate: context.sampleRate});
-    // The same room each time, so that a file sounds like what was heard.
-    let seed = 1;
-    for (let c = 0; c < 2; c++) { const data = buffer.getChannelData(c); for (let i = 0; i < length; i++) { seed = (seed * 16807) % 2147483647; data[i] = (seed / 1073741824 - 1) * Math.exp(-i / length * 6.5) * Math.min(1, i / 400); } }
-    const room = new ConvolverNode(context, {buffer});
-    room.connect(this.master);
-    return room;
+    const made = room(this.context);
+    made.connect(this.master);
+    return made;
   }
 
   set(project, now = null) {
