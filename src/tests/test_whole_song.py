@@ -287,6 +287,15 @@ class WholeSongTest(unittest.TestCase):
                 audio = [e["data"] for e in events if e.get("data", {}).get("event") == "audio"]
                 self.assertEqual([(e["start"], e["end"]) for e in audio], [(0, 2), (2, 4)])
 
+    def test_ace_step_10_gives_its_memory_back_when_it_is_closed(self):
+        from acemusic.backend.step10 import pipeline
+
+        song = pipeline.Step10Pipeline.__new__(pipeline.Step10Pipeline)
+        with patch.object(pipeline, "empty_cache") as emptied:
+            emptied.side_effect = lambda: self.assertIsNone(song.dit)  # only what is dropped can be given back
+            song.close()
+        emptied.assert_called_once_with()
+
     def test_step10_is_whole_song_only(self):
         from acemusic.backend.step10.pipeline import lyrics_ids, resample
 

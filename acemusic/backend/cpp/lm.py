@@ -134,6 +134,11 @@ class AceMusicFlashLoopLM(LMStages):
             return "stop", int(words[2])
         return "length", None
 
+    @property
+    def dead(self):
+        """Whether the program has ended; every later song would fail as well."""
+        return self.program.dead
+
     def close(self):
         self.program.close()
 

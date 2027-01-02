@@ -1,12 +1,14 @@
 """Text and lyric conditioning, flow matching and stereo decoding for ACE-Step 1.0."""
 
 from contextlib import contextmanager
+import gc
 from pathlib import Path
 import random
 import re
 
 import numpy as np
 
+from ...host.accelerator import empty_cache
 from ...lm.conditions import dit_language
 from ...song_model import MetalOwner, SongModel, assignment, audio_options, on_metal
 from ...timeline import SAMPLE_RATE
@@ -165,6 +167,8 @@ class Step10Pipeline(Step10):
 
     def close(self):
         self.encoder = self.dit = self.dcae = self.vocoder = None
+        gc.collect()
+        empty_cache()
 
     def conditions(self, options):
         import torch

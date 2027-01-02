@@ -62,6 +62,7 @@ class SongLM:
         self.sleeps, self.sleepless = False, False
         self.chosen = bits
         self.bits, together = self.width(bits)
+        self.widest = self.bits
         self.leaves = leaves or not together
         self.make_room = make_room
 
@@ -125,6 +126,8 @@ class SongLM:
         import torch
 
         empty_cache()
+        # Narrower weights were for what was free then. Other programs may have left since.
+        self.bits = self.widest
         self.context, cache, share = self.plan(*torch.cuda.mem_get_info(0))
         self.sleeps = self.leaves and not self.sleepless and self.can_sleep()
 

@@ -162,6 +162,21 @@ class SongLMTest(unittest.TestCase):
         worker.configure_mock(**values)
         return worker
 
+    def test_weights_are_narrow_only_while_the_card_has_no_room(self):
+        sizes = patch.object(Checkpoint, "size", lambda self, bits=16: bits * GIB // 8)
+        sizes.start()
+        self.addCleanup(sizes.stop)
+        language = self.language(leaves=True)
+        self.assertEqual(language.bits, 16)
+        self.started(language, [self.worker(), self.worker()], sleeps=False)
+        self.torch.cuda.mem_get_info.return_value = (3.6 * GIB, 24 * GIB)  # another program has the rest
+        self.assertTrue(language.wake())
+        self.assertEqual(language.bits, 8)
+        language.rest()
+        self.torch.cuda.mem_get_info.return_value = (20 * GIB, 24 * GIB)
+        self.assertTrue(language.wake())
+        self.assertEqual(language.bits, 16)
+
     def test_a_sleeping_engine_wakes_and_one_that_cannot_sleep_starts_again(self):
         language, worker = self.language(leaves=True), self.worker()
         self.started(language, [worker])
