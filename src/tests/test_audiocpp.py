@@ -365,7 +365,8 @@ class AudioCppTest(unittest.TestCase):
         request = {"audio": "a.wav", "options": {"output_format": "midi", "pitch_shift": 2}}
         for params in ({"output_format": {}}, {"max_tokens": {}}):
             with patch.object(cpp, "Server", return_value=Fake(params)):
-                cpp.run({}, None, request, optional=("output_format",))
+                with cpp.Task({"family": "dettato"}, None) as task:
+                    task.run(request, optional=("output_format",))
         self.assertEqual(sent[0]["options"], {"output_format": "midi", "pitch_shift": 2})
         self.assertEqual(sent[1]["options"], {"pitch_shift": 2})
         self.assertEqual(request["options"]["output_format"], "midi")
@@ -390,11 +391,11 @@ class AudioCppTest(unittest.TestCase):
     def test_lead_sheets_are_asked_for_events_and_others_for_midi(self):
         asked = []
 
-        def run(config, binary, request, started, optional=()):
+        def run(task, request, optional=()):
             asked.append(request["options"]["output_format"])
             return {"artifacts": [{"kind": "midi", "payload": base64.b64encode(b"MThd").decode()}]}
 
-        with TemporaryDirectory() as folder, patch.object(cpp, "run", run):
+        with TemporaryDirectory() as folder, patch.object(cpp, "Server"), patch.object(cpp.Task, "run", run):
             for family in ("sheetsage2", "dettato"):
                 config = {"kind": "midi", "family": family, "sample_rate": 48000}
                 cpp.transcribe(config, None, np.zeros((480, 2), "float32"), folder)
